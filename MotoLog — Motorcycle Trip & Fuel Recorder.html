@@ -1,0 +1,2248 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>MotoLog — Motorcycle Trip & Fuel Recorder</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'] },
+          colors: {
+            brand: {
+              50: '#fff5f0',
+              100: '#ffe8dc',
+              500: '#ff5a1f',
+              600: '#e64912',
+              700: '#bf360c'
+            }
+          },
+          boxShadow: {
+            'soft': '0 4px 20px -2px rgba(15, 23, 42, 0.06), 0 2px 8px -2px rgba(15, 23, 42, 0.04)',
+            'soft-dark': '0 8px 24px -4px rgba(0, 0, 0, 0.45)',
+            'nav': '0 -4px 24px rgba(15, 23, 42, 0.08)'
+          }
+        }
+      }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    :root {
+      --bg-app: #f5f5f7;
+      --bg-card: #ffffff;
+      --text-main: #111827;
+      --text-muted: #6b7280;
+    }
+    html.dark {
+      --bg-app: #0a0a0c;
+      --bg-card: #16161a;
+      --text-main: #f9fafb;
+      --text-muted: #9ca3af;
+    }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-app);
+      color: var(--text-main);
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: contain;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes slideUp {
+      from { transform: translateY(20px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    .animate-slide-up { animation: slideUp 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    .animate-fade-in { animation: fadeIn 0.2s ease-out forwards; }
+    .glass-nav {
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+    .pb-safe { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
+  </style>
+</head>
+<body class="min-h-screen transition-colors duration-200 selection:bg-brand-500/20">
+
+  <!-- Mobile-first centered app shell -->
+  <div id="appShell" class="mx-auto min-h-screen max-w-lg bg-[#f5f5f7] dark:bg-[#0a0a0c] relative pb-28 shadow-2xl sm:border-x sm:border-slate-200/70 dark:sm:border-zinc-800/70">
+
+    <!-- Top Header -->
+    <header class="sticky top-0 z-30 glass-nav bg-[#f5f5f7]/85 dark:bg-[#0a0a0c]/85 border-b border-slate-200/60 dark:border-zinc-800/70 px-5 pt-4 pb-3">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-brand-500 to-orange-600 flex items-center justify-center text-white shadow-md shadow-brand-500/25">
+            <i data-lucide="gauge" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white leading-none">MotoLog</h1>
+              <span id="vehicleBadge" class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300">RE Hunter 350</span>
+            </div>
+            <p id="headerDate" class="text-xs font-medium text-slate-500 dark:text-zinc-400 mt-1"></p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="themeToggleBtn" aria-label="Toggle theme" class="w-10 h-10 rounded-2xl bg-white dark:bg-[#16161a] border border-slate-200/80 dark:border-zinc-800 flex items-center justify-center text-slate-700 dark:text-zinc-200 shadow-sm active:scale-95 transition">
+            <i id="themeIcon" data-lucide="moon" class="w-4 h-4"></i>
+          </button>
+          <button id="openSettingsBtn" aria-label="Profile and Settings" class="w-10 h-10 rounded-2xl bg-white dark:bg-[#16161a] border border-slate-200/80 dark:border-zinc-800 flex items-center justify-center text-slate-700 dark:text-zinc-200 shadow-sm active:scale-95 transition">
+            <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content Views -->
+    <main id="mainContent" class="px-4 pt-4 space-y-5">
+
+      <!-- VIEW 1: HOME DASHBOARD -->
+      <section id="view-home" class="space-y-5 animate-fade-in">
+        <!-- Odometer Hero Cluster Card -->
+        <div class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-800 to-zinc-900 dark:from-[#1b1b22] dark:via-[#15151a] dark:to-[#0f0f13] text-white p-5 shadow-soft-dark border border-white/10">
+          <div class="absolute -right-8 -top-8 w-36 h-36 rounded-full bg-brand-500/20 blur-2xl pointer-events-none"></div>
+          <div class="flex items-start justify-between">
+            <div>
+              <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-widest text-orange-400">
+                <span class="w-1.5 h-1.5 rounded-full bg-orange-400 animate-pulse"></span>
+                Current Odometer
+              </span>
+              <div class="mt-2 flex items-baseline gap-2">
+                <span id="dashOdometer" class="text-4xl font-extrabold tracking-tight tabular-nums">0</span>
+                <span class="text-sm font-semibold text-slate-400">km</span>
+              </div>
+            </div>
+            <button id="manageDriversQuickBtn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/15 text-xs font-medium text-slate-200 transition active:scale-95">
+              <i data-lucide="users" class="w-3.5 h-3.5 text-orange-400"></i>
+              <span id="dashDriverCount">0 Drivers</span>
+            </button>
+          </div>
+          <div class="mt-4 pt-4 border-t border-white/10 grid grid-cols-3 gap-2 text-center">
+            <div class="text-left">
+              <p class="text-[11px] text-slate-400 font-medium">Today</p>
+              <p id="dashTodayKm" class="text-base font-bold tabular-nums mt-0.5">0 km</p>
+            </div>
+            <div>
+              <p class="text-[11px] text-slate-400 font-medium">This Week</p>
+              <p id="dashWeekKm" class="text-base font-bold tabular-nums mt-0.5">0 km</p>
+            </div>
+            <div class="text-right">
+              <p class="text-[11px] text-slate-400 font-medium">This Month</p>
+              <p id="dashMonthKm" class="text-base font-bold tabular-nums mt-0.5">0 km</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Overview Metric Cards -->
+        <div class="grid grid-cols-2 gap-3">
+          <div class="rounded-3xl bg-white dark:bg-[#16161a] p-4 shadow-soft dark:shadow-soft-dark border border-slate-200/60 dark:border-zinc-800/80">
+            <div class="flex items-center justify-between">
+              <span class="w-9 h-9 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                <i data-lucide="fuel" class="w-4 h-4"></i>
+              </span>
+              <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Month Fuel</span>
+            </div>
+            <p id="dashMonthFuel" class="text-2xl font-extrabold tabular-nums mt-3 text-slate-900 dark:text-white">0.0 L</p>
+            <p id="dashMonthFuelCost" class="text-xs font-medium text-slate-500 dark:text-zinc-400 mt-0.5">₹0 spent</p>
+          </div>
+
+          <div class="rounded-3xl bg-white dark:bg-[#16161a] p-4 shadow-soft dark:shadow-soft-dark border border-slate-200/60 dark:border-zinc-800/80">
+            <div class="flex items-center justify-between">
+              <span class="w-9 h-9 rounded-2xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+                <i data-lucide="flame" class="w-4 h-4"></i>
+              </span>
+              <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Mileage</span>
+            </div>
+            <p id="dashMileage" class="text-2xl font-extrabold tabular-nums mt-3 text-slate-900 dark:text-white">—</p>
+            <p id="dashMileageSub" class="text-xs font-medium text-slate-500 dark:text-zinc-400 mt-0.5">km/litre avg</p>
+          </div>
+        </div>
+
+        <!-- Quick Actions -->
+        <div class="grid grid-cols-3 gap-2.5">
+          <button id="qaRecordTrip" class="flex flex-col items-center justify-center gap-1.5 py-3.5 px-2 rounded-2xl bg-brand-500 text-white font-semibold text-xs shadow-md shadow-brand-500/20 active:scale-95 transition">
+            <i data-lucide="plus-circle" class="w-5 h-5"></i>
+            <span>Record Trip</span>
+          </button>
+          <button id="qaAddFuel" class="flex flex-col items-center justify-center gap-1.5 py-3.5 px-2 rounded-2xl bg-white dark:bg-[#16161a] text-slate-800 dark:text-zinc-100 font-semibold text-xs border border-slate-200/80 dark:border-zinc-800 shadow-soft active:scale-95 transition">
+            <i data-lucide="droplet" class="w-5 h-5 text-emerald-500"></i>
+            <span>Add Fuel</span>
+          </button>
+          <button id="qaViewHistory" class="flex flex-col items-center justify-center gap-1.5 py-3.5 px-2 rounded-2xl bg-white dark:bg-[#16161a] text-slate-800 dark:text-zinc-100 font-semibold text-xs border border-slate-200/80 dark:border-zinc-800 shadow-soft active:scale-95 transition">
+            <i data-lucide="history" class="w-5 h-5 text-blue-500"></i>
+            <span>View History</span>
+          </button>
+        </div>
+
+        <!-- Recent Trips -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between px-1">
+            <h2 class="text-base font-bold tracking-tight text-slate-900 dark:text-white">Recent Trips</h2>
+            <button id="seeAllTripsBtn" class="text-xs font-semibold text-brand-500 hover:text-brand-600 flex items-center gap-0.5">
+              <span>See all</span>
+              <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+          <div id="recentTripsList" class="space-y-2.5"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: TRIP HISTORY -->
+      <section id="view-trips" class="hidden space-y-4 animate-fade-in">
+        <div class="flex items-center justify-between px-1">
+          <h2 class="text-xl font-extrabold tracking-tight">Trip History</h2>
+          <button id="tripsAddBtn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-brand-500 text-white text-xs font-semibold shadow-sm active:scale-95 transition">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            <span>New Trip</span>
+          </button>
+        </div>
+
+        <!-- Search & Filters -->
+        <div class="space-y-2.5">
+          <div class="relative">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input id="tripSearchInput" type="text" placeholder="Search by driver, date (YYYY-MM-DD), or notes..." class="w-full pl-10 pr-4 py-3 rounded-2xl bg-white dark:bg-[#16161a] border border-slate-200/80 dark:border-zinc-800 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/40" />
+          </div>
+
+          <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+            <button data-period="all" class="trip-period-btn px-3.5 py-1.5 rounded-full text-xs font-semibold transition shrink-0">All</button>
+            <button data-period="daily" class="trip-period-btn px-3.5 py-1.5 rounded-full text-xs font-semibold transition shrink-0">Today</button>
+            <button data-period="weekly" class="trip-period-btn px-3.5 py-1.5 rounded-full text-xs font-semibold transition shrink-0">This Week</button>
+            <button data-period="monthly" class="trip-period-btn px-3.5 py-1.5 rounded-full text-xs font-semibold transition shrink-0">This Month</button>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <select id="tripDriverFilter" class="flex-1 px-3.5 py-2.5 rounded-2xl bg-white dark:bg-[#16161a] border border-slate-200/80 dark:border-zinc-800 text-xs font-semibold text-slate-700 dark:text-zinc-200 focus:outline-none">
+              <option value="all">All Drivers</option>
+            </select>
+            <div class="px-4 py-2.5 rounded-2xl bg-slate-900 dark:bg-zinc-800 text-white text-xs font-bold tabular-nums shrink-0">
+              Total: <span id="tripFilteredTotalKm">0 km</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Trips List -->
+        <div id="allTripsList" class="space-y-2.5"></div>
+      </section>
+
+      <!-- VIEW 3: FUEL MANAGEMENT -->
+      <section id="view-fuel" class="hidden space-y-4 animate-fade-in">
+        <div class="flex items-center justify-between px-1">
+          <h2 class="text-xl font-extrabold tracking-tight">Fuel Log</h2>
+          <button id="fuelAddBtn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-emerald-600 text-white text-xs font-semibold shadow-sm active:scale-95 transition">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            <span>Add Fuel</span>
+          </button>
+        </div>
+
+        <!-- Fuel KPI Grid -->
+        <div class="grid grid-cols-2 gap-3">
+          <div class="rounded-3xl bg-white dark:bg-[#16161a] p-4 shadow-soft dark:shadow-soft-dark border border-slate-200/60 dark:border-zinc-800/80">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Total Petrol</p>
+            <p id="fuelTotalLitres" class="text-2xl font-extrabold tabular-nums mt-1.5">0.0 L</p>
+            <p id="fuelAvgPrice" class="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">Avg ₹0.00/L</p>
+          </div>
+          <div class="rounded-3xl bg-white dark:bg-[#16161a] p-4 shadow-soft dark:shadow-soft-dark border border-slate-200/60 dark:border-zinc-800/80">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Total Spent</p>
+            <p id="fuelTotalSpent" class="text-2xl font-extrabold tabular-nums mt-1.5">₹0</p>
+            <p id="fuelMonthSpent" class="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">₹0 this month</p>
+          </div>
+        </div>
+
+        <!-- Fuel Efficiency Card -->
+        <div class="rounded-3xl bg-gradient-to-r from-emerald-600 to-teal-700 text-white p-4 shadow-soft flex items-center justify-between">
+          <div>
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-100">Calculated Fuel Economy</p>
+            <p id="fuelEconomyValue" class="text-2xl font-extrabold tabular-nums mt-1">Insufficient data</p>
+            <p id="fuelEconomyHint" class="text-xs text-emerald-100/90 mt-0.5">Requires at least 2 refills with odometer readings</p>
+          </div>
+          <div class="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center shrink-0">
+            <i data-lucide="gauge" class="w-6 h-6"></i>
+          </div>
+        </div>
+
+        <!-- Fuel Records List -->
+        <div class="space-y-2.5">
+          <h3 class="text-sm font-bold text-slate-700 dark:text-zinc-300 px-1">Refill History</h3>
+          <div id="fuelRecordsList" class="space-y-2.5"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: ANALYTICS & REPORTS -->
+      <section id="view-analytics" class="hidden space-y-5 animate-fade-in">
+        <div class="flex items-center justify-between px-1">
+          <h2 class="text-xl font-extrabold tracking-tight">Analytics & Reports</h2>
+          <div class="flex items-center gap-2">
+            <button id="exportCsvBtn" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white dark:bg-[#16161a] border border-slate-200 dark:border-zinc-800 text-xs font-semibold shadow-sm active:scale-95 transition">
+              <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-emerald-600"></i>
+              <span>CSV</span>
+            </button>
+            <button id="exportPdfBtn" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold shadow-sm active:scale-95 transition">
+              <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+              <span>PDF</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Auto-Generated Weekly Report Card -->
+        <div class="rounded-3xl bg-white dark:bg-[#16161a] p-5 shadow-soft dark:shadow-soft-dark border border-slate-200/60 dark:border-zinc-800/80 space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <span class="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-brand-500/10 text-brand-600 dark:text-orange-400">Auto Weekly Report</span>
+              <h3 id="weeklyReportRange" class="text-base font-bold mt-1">This Week</h3>
+            </div>
+            <i data-lucide="calendar-check" class="w-5 h-5 text-brand-500"></i>
+          </div>
+          <div class="grid grid-cols-3 gap-3 pt-1">
+            <div class="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-900/80">
+              <p class="text-[11px] text-slate-500 dark:text-zinc-400">Distance</p>
+              <p id="repWeekDist" class="text-base font-extrabold tabular-nums mt-0.5">0 km</p>
+            </div>
+            <div class="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-900/80">
+              <p class="text-[11px] text-slate-500 dark:text-zinc-400">Trips</p>
+              <p id="repWeekTrips" class="text-base font-extrabold tabular-nums mt-0.5">0</p>
+            </div>
+            <div class="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-900/80">
+              <p class="text-[11px] text-slate-500 dark:text-zinc-400">Avg / Trip</p>
+              <p id="repWeekAvg" class="text-base font-extrabold tabular-nums mt-0.5">0 km</p>
+            </div>
+            <div class="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-900/80">
+              <p class="text-[11px] text-slate-500 dark:text-zinc-400">Top Driver</p>
+              <p id="repWeekDriver" class="text-sm font-bold truncate mt-0.5">—</p>
+            </div>
+            <div class="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-900/80">
+              <p class="text-[11px] text-slate-500 dark:text-zinc-400">Fuel Filled</p>
+              <p id="repWeekFuel" class="text-base font-extrabold tabular-nums mt-0.5">0 L</p>
+            </div>
+            <div class="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-900/80">
+              <p class="text-[11px] text-slate-500 dark:text-zinc-400">Fuel Spend</p>
+              <p id="repWeekSpend" class="text-base font-extrabold tabular-nums mt-0.5">₹0</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Monthly Report Card -->
+        <div class="rounded-3xl bg-white dark:bg-[#16161a] p-5 shadow-soft dark:shadow-soft-dark border border-slate-200/60 dark:border-zinc-800/80 space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <span class="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400">Monthly Summary</span>
+              <h3 id="monthlyReportTitle" class="text-base font-bold mt-1">December 2026</h3>
+            </div>
+            <i data-lucide="bar-chart-3" class="w-5 h-5 text-blue-500"></i>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div class="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-900/80">
+              <p class="text-[11px] text-slate-500 dark:text-zinc-400">Total Kilometres</p>
+              <p id="repMonthKm" class="text-lg font-extrabold tabular-nums mt-0.5">0 km</p>
+            </div>
+            <div class="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-900/80">
+              <p class="text-[11px] text-slate-500 dark:text-zinc-400">Avg Trip Distance</p>
+              <p id="repMonthAvg" class="text-lg font-extrabold tabular-nums mt-0.5">0 km</p>
+            </div>
+            <div class="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-900/80">
+              <p class="text-[11px] text-slate-500 dark:text-zinc-400">Petrol Purchased</p>
+              <p id="repMonthFuel" class="text-lg font-extrabold tabular-nums mt-0.5">0 L</p>
+            </div>
+            <div class="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-900/80">
+              <p class="text-[11px] text-slate-500 dark:text-zinc-400">Petrol Expenditure</p>
+              <p id="repMonthSpend" class="text-lg font-extrabold tabular-nums mt-0.5">₹0</p>
+            </div>
+          </div>
+          <div id="monthlyDriverComparison" class="pt-2 space-y-2"></div>
+        </div>
+
+        <!-- Charts -->
+        <div class="rounded-3xl bg-white dark:bg-[#16161a] p-5 shadow-soft dark:shadow-soft-dark border border-slate-200/60 dark:border-zinc-800/80">
+          <h3 class="text-sm font-bold mb-3">Daily Distance (Last 7 Days)</h3>
+          <div class="relative h-52"><canvas id="chartDaily"></canvas></div>
+        </div>
+
+        <div class="rounded-3xl bg-white dark:bg-[#16161a] p-5 shadow-soft dark:shadow-soft-dark border border-slate-200/60 dark:border-zinc-800/80">
+          <h3 class="text-sm font-bold mb-3">Weekly Travel Trend</h3>
+          <div class="relative h-52"><canvas id="chartWeekly"></canvas></div>
+        </div>
+
+        <div class="rounded-3xl bg-white dark:bg-[#16161a] p-5 shadow-soft dark:shadow-soft-dark border border-slate-200/60 dark:border-zinc-800/80">
+          <h3 class="text-sm font-bold mb-3">Monthly Distance Trend</h3>
+          <div class="relative h-52"><canvas id="chartMonthly"></canvas></div>
+        </div>
+
+        <div class="rounded-3xl bg-white dark:bg-[#16161a] p-5 shadow-soft dark:shadow-soft-dark border border-slate-200/60 dark:border-zinc-800/80">
+          <h3 class="text-sm font-bold mb-3">Fuel Expenditure (₹)</h3>
+          <div class="relative h-52"><canvas id="chartFuel"></canvas></div>
+        </div>
+
+        <div class="rounded-3xl bg-white dark:bg-[#16161a] p-5 shadow-soft dark:shadow-soft-dark border border-slate-200/60 dark:border-zinc-800/80">
+          <h3 class="text-sm font-bold mb-3">Driver Comparison (km)</h3>
+          <div class="relative h-52"><canvas id="chartDrivers"></canvas></div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Bottom Navigation Bar (5 sections: Home, Trips, Add (+), Fuel, Analytics) -->
+    <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-lg z-40 glass-nav bg-white/90 dark:bg-[#141418]/90 border-t border-slate-200/70 dark:border-zinc-800/80 shadow-nav pb-safe">
+      <div class="grid grid-cols-5 items-center h-16 px-2">
+        <button data-nav="home" class="nav-btn flex flex-col items-center justify-center gap-1 text-brand-500">
+          <i data-lucide="home" class="w-5 h-5"></i>
+          <span class="text-[10px] font-semibold">Home</span>
+        </button>
+        <button data-nav="trips" class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-400 dark:text-zinc-500">
+          <i data-lucide="route" class="w-5 h-5"></i>
+          <span class="text-[10px] font-semibold">Trips</span>
+        </button>
+        <div class="flex items-center justify-center">
+          <button id="centerAddBtn" aria-label="Add Trip or Fuel" class="-mt-6 w-14 h-14 rounded-full bg-gradient-to-br from-brand-500 to-orange-600 text-white shadow-lg shadow-brand-500/35 flex items-center justify-center active:scale-90 transition">
+            <i data-lucide="plus" class="w-7 h-7"></i>
+          </button>
+        </div>
+        <button data-nav="fuel" class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-400 dark:text-zinc-500">
+          <i data-lucide="fuel" class="w-5 h-5"></i>
+          <span class="text-[10px] font-semibold">Fuel</span>
+        </button>
+        <button data-nav="analytics" class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-400 dark:text-zinc-500">
+          <i data-lucide="bar-chart-2" class="w-5 h-5"></i>
+          <span class="text-[10px] font-semibold">Analytics</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- ADD ACTION SHEET (Central + Button) -->
+  <div id="addActionSheet" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end justify-center">
+    <div class="w-full max-w-lg bg-white dark:bg-[#16161a] rounded-t-3xl p-5 pb-8 space-y-3 animate-slide-up border-t border-slate-200 dark:border-zinc-800">
+      <div class="w-10 h-1 rounded-full bg-slate-300 dark:bg-zinc-700 mx-auto mb-2"></div>
+      <h3 class="text-sm font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider text-center">Quick Record</h3>
+      <button id="sheetRecordTripBtn" class="w-full flex items-center gap-4 p-4 rounded-2xl bg-slate-50 dark:bg-zinc-900 hover:bg-slate-100 dark:hover:bg-zinc-800 transition text-left active:scale-[0.99]">
+        <div class="w-12 h-12 rounded-2xl bg-brand-500/15 text-brand-500 flex items-center justify-center shrink-0">
+          <i data-lucide="navigation" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <p class="font-bold text-base">Record Trip</p>
+          <p class="text-xs text-slate-500 dark:text-zinc-400">Log odometer readings, driver & fuel meter photo</p>
+        </div>
+      </button>
+      <button id="sheetRecordFuelBtn" class="w-full flex items-center gap-4 p-4 rounded-2xl bg-slate-50 dark:bg-zinc-900 hover:bg-slate-100 dark:hover:bg-zinc-800 transition text-left active:scale-[0.99]">
+        <div class="w-12 h-12 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
+          <i data-lucide="fuel" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <p class="font-bold text-base">Record Fuel Filling</p>
+          <p class="text-xs text-slate-500 dark:text-zinc-400">Log petrol litres, ₹ amount & pump details</p>
+        </div>
+      </button>
+      <button id="closeAddSheetBtn" class="w-full py-3 rounded-2xl text-sm font-semibold text-slate-500 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800">Cancel</button>
+    </div>
+  </div>
+
+  <!-- TRIP FORM MODAL (Create / Edit) -->
+  <div id="tripModal" class="hidden fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center">
+    <div class="w-full max-w-lg max-h-[92vh] overflow-y-auto bg-white dark:bg-[#16161a] rounded-t-3xl sm:rounded-3xl p-5 space-y-4 animate-slide-up">
+      <div class="flex items-center justify-between">
+        <h3 id="tripModalTitle" class="text-lg font-extrabold">Record Trip</h3>
+        <button id="closeTripModalBtn" class="w-9 h-9 rounded-full bg-slate-100 dark:bg-zinc-800 flex items-center justify-center">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <form id="tripForm" class="space-y-3.5" novalidate>
+        <input type="hidden" id="tripEditId" />
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-zinc-400 mb-1">Date</label>
+            <input id="tripDate" type="date" required class="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-sm font-medium" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-zinc-400 mb-1">Start Time</label>
+            <input id="tripTime" type="time" required class="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-sm font-medium" />
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="text-xs font-semibold text-slate-500 dark:text-zinc-400">Driver</label>
+            <button type="button" id="inlineAddDriverFromTrip" class="text-xs font-semibold text-brand-500">+ Add New</button>
+          </div>
+          <select id="tripDriver" required class="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-sm font-medium"></select>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-zinc-400 mb-1">Starting Odometer (km)</label>
+            <input id="tripStartOdo" type="number" step="0.1" min="0" required class="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-sm font-bold tabular-nums" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-zinc-400 mb-1">Ending Odometer (km)</label>
+            <input id="tripEndOdo" type="number" step="0.1" min="0" required class="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-sm font-bold tabular-nums" />
+          </div>
+        </div>
+
+        <div id="tripOdoSuggestionNote" class="hidden text-[11px] font-medium text-amber-600 dark:text-amber-400 bg-amber-500/10 px-3 py-2 rounded-xl">
+          Starting odometer differs from last recorded reading (<span id="tripLastOdoSpan"></span> km). You will be asked to confirm this manual correction.
+        </div>
+
+        <div class="rounded-2xl bg-slate-900 dark:bg-zinc-900 text-white p-3.5 flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-300">Calculated Distance</span>
+          <span id="tripCalcDist" class="text-lg font-extrabold tabular-nums text-orange-400">0.0 km</span>
+        </div>
+
+        <p id="tripValidationErr" class="hidden text-xs font-semibold text-rose-500 bg-rose-500/10 px-3 py-2 rounded-xl"></p>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 dark:text-zinc-400 mb-1">Fuel Meter Photo (Optional)</label>
+          <div class="flex items-center gap-3">
+            <label class="flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl border border-dashed border-slate-300 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-900 text-xs font-semibold cursor-pointer hover:border-brand-500 transition">
+              <i data-lucide="camera" class="w-4 h-4 text-brand-500"></i>
+              <span>Capture / Upload Photo</span>
+              <input id="tripPhotoInput" type="file" accept="image/*" capture="environment" class="hidden" />
+            </label>
+            <button type="button" id="tripRemovePhotoBtn" class="hidden px-3 py-2.5 rounded-2xl bg-rose-500/10 text-rose-500 text-xs font-semibold">Remove</button>
+          </div>
+          <img id="tripPhotoPreview" alt="Fuel meter preview" class="hidden mt-2 w-full max-h-40 object-cover rounded-2xl border border-slate-200 dark:border-zinc-800" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 dark:text-zinc-400 mb-1">Notes (Optional)</label>
+          <textarea id="tripNotes" rows="2" placeholder="Route, traffic, weather, or ride notes..." class="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-sm"></textarea>
+        </div>
+
+        <button type="submit" id="saveTripBtn" class="w-full py-3.5 rounded-2xl bg-brand-500 hover:bg-brand-600 text-white font-bold text-sm shadow-md shadow-brand-500/25 active:scale-[0.99] transition">Save Trip</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- FUEL FORM MODAL (Create / Edit) -->
+  <div id="fuelModal" class="hidden fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center">
+    <div class="w-full max-w-lg max-h-[92vh] overflow-y-auto bg-white dark:bg-[#16161a] rounded-t-3xl sm:rounded-3xl p-5 space-y-4 animate-slide-up">
+      <div class="flex items-center justify-between">
+        <h3 id="fuelModalTitle" class="text-lg font-extrabold">Record Fuel Filling</h3>
+        <button id="closeFuelModalBtn" class="w-9 h-9 rounded-full bg-slate-100 dark:bg-zinc-800 flex items-center justify-center">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <form id="fuelForm" class="space-y-3.5" novalidate>
+        <input type="hidden" id="fuelEditId" />
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-zinc-400 mb-1">Filling Date</label>
+            <input id="fuelDate" type="date" required class="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-sm font-medium" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-zinc-400 mb-1">Filling Time</label>
+            <input id="fuelTime" type="time" required class="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-sm font-medium" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 dark:text-zinc-400 mb-1">Driver</label>
+          <select id="fuelDriver" required class="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-sm font-medium"></select>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-zinc-400 mb-1">Petrol Quantity (L)</label>
+            <input id="fuelLitres" type="number" step="0.01" min="0.1" required placeholder="e.g. 5.50" class="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-sm font-bold tabular-nums" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-zinc-400 mb-1">Total Amount (₹)</label>
+            <input id="fuelAmount" type="number" step="0.01" min="1" required placeholder="e.g. 525" class="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-sm font-bold tabular-nums" />
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-emerald-600/10 dark:bg-emerald-500/15 px-3.5 py-2.5 flex items-center justify-between">
+          <span class="text-xs font-semibold text-emerald-700 dark:text-emerald-300">Price per Litre</span>
+          <span id="fuelCalcPrice" class="text-sm font-extrabold tabular-nums text-emerald-700 dark:text-emerald-300">₹0.00 / L</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-zinc-400 mb-1">Odometer Reading (km)</label>
+            <input id="fuelOdo" type="number" step="0.1" min="0" required class="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-sm font-bold tabular-nums" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 dark:text-zinc-400 mb-1">Petrol Pump (Optional)</label>
+            <input id="fuelPump" type="text" placeholder="e.g. IndianOil" class="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-sm" />
+          </div>
+        </div>
+
+        <p id="fuelValidationErr" class="hidden text-xs font-semibold text-rose-500 bg-rose-500/10 px-3 py-2 rounded-xl"></p>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-500 dark:text-zinc-400 mb-1">Meter / Receipt Photo (Optional)</label>
+          <div class="flex items-center gap-3">
+            <label class="flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl border border-dashed border-slate-300 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-900 text-xs font-semibold cursor-pointer">
+              <i data-lucide="camera" class="w-4 h-4 text-emerald-500"></i>
+              <span>Capture / Upload Photo</span>
+              <input id="fuelPhotoInput" type="file" accept="image/*" capture="environment" class="hidden" />
+            </label>
+            <button type="button" id="fuelRemovePhotoBtn" class="hidden px-3 py-2.5 rounded-2xl bg-rose-500/10 text-rose-500 text-xs font-semibold">Remove</button>
+          </div>
+          <img id="fuelPhotoPreview" alt="Fuel receipt preview" class="hidden mt-2 w-full max-h-40 object-cover rounded-2xl border border-slate-200 dark:border-zinc-800" />
+        </div>
+
+        <button type="submit" class="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md shadow-emerald-600/25 active:scale-[0.99] transition">Save Fuel Record</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- TRIP DETAIL MODAL -->
+  <div id="tripDetailModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center">
+    <div class="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white dark:bg-[#16161a] rounded-t-3xl sm:rounded-3xl p-5 space-y-4 animate-slide-up">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-extrabold">Trip Details</h3>
+        <button id="closeTripDetailBtn" class="w-9 h-9 rounded-full bg-slate-100 dark:bg-zinc-800 flex items-center justify-center">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div id="tripDetailBody" class="space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- SETTINGS & DRIVERS MODAL -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center">
+    <div class="w-full max-w-lg max-h-[92vh] overflow-y-auto bg-white dark:bg-[#16161a] rounded-t-3xl sm:rounded-3xl p-5 space-y-5 animate-slide-up">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-extrabold">Settings & Drivers</h3>
+        <button id="closeSettingsBtn" class="w-9 h-9 rounded-full bg-slate-100 dark:bg-zinc-800 flex items-center justify-center">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Vehicle & Theme -->
+      <div class="space-y-3">
+        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400">Preferences</h4>
+        <div class="flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-900">
+          <div>
+            <p class="text-sm font-bold">Dark Appearance</p>
+            <p class="text-xs text-slate-500 dark:text-zinc-400">Switch between light and dark cluster</p>
+          </div>
+          <button id="settingsThemeSwitch" class="px-3.5 py-1.5 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold">Toggle</button>
+        </div>
+        <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 space-y-2">
+          <label class="block text-xs font-bold text-slate-500 dark:text-zinc-400">Motorcycle Name / Model</label>
+          <div class="flex gap-2">
+            <input id="vehicleNameInput" type="text" class="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-[#16161a] border border-slate-200 dark:border-zinc-800 text-sm font-medium" />
+            <button id="saveVehicleNameBtn" class="px-4 py-2 rounded-xl bg-brand-500 text-white text-xs font-bold">Save</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Drivers Management -->
+      <div class="space-y-3">
+        <div class="flex items-center justify-between">
+          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400">Drivers</h4>
+          <button id="toggleAddDriverFormBtn" class="text-xs font-bold text-brand-500">+ Add Driver</button>
+        </div>
+        <div id="addDriverInlineForm" class="hidden p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 space-y-2.5">
+          <input id="newDriverNameInput" type="text" placeholder="Driver full name" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#16161a] border border-slate-200 dark:border-zinc-800 text-sm" />
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5" id="driverColorPicker"></div>
+            <button id="saveNewDriverBtn" class="px-4 py-2 rounded-xl bg-brand-500 text-white text-xs font-bold">Add</button>
+          </div>
+        </div>
+        <div id="driversListContainer" class="space-y-2"></div>
+      </div>
+
+      <!-- Data Management (IndexedDB Backup & Restore) -->
+      <div class="space-y-3">
+        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400">Data & Backup (IndexedDB)</h4>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button id="backupJsonBtn" class="flex items-center justify-center gap-2 py-3 px-3 rounded-2xl bg-slate-100 dark:bg-zinc-900 text-xs font-bold hover:bg-slate-200 dark:hover:bg-zinc-800 transition">
+            <i data-lucide="download" class="w-4 h-4 text-blue-500"></i>
+            <span>Backup JSON</span>
+          </button>
+          <label class="flex items-center justify-center gap-2 py-3 px-3 rounded-2xl bg-slate-100 dark:bg-zinc-900 text-xs font-bold hover:bg-slate-200 dark:hover:bg-zinc-800 transition cursor-pointer">
+            <i data-lucide="upload" class="w-4 h-4 text-emerald-500"></i>
+            <span>Restore JSON</span>
+            <input id="restoreJsonInput" type="file" accept=".json,application/json" class="hidden" />
+          </label>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button id="reseedDemoBtn" class="py-2.5 px-3 rounded-2xl border border-slate-200 dark:border-zinc-800 text-xs font-semibold text-slate-600 dark:text-zinc-300">Load Demo Data</button>
+          <button id="clearAllDataBtn" class="py-2.5 px-3 rounded-2xl bg-rose-500/10 text-rose-600 dark:text-rose-400 text-xs font-semibold">Clear All Data</button>
+        </div>
+        <p id="storageStatusText" class="text-[11px] text-slate-400 text-center"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- IN-PAGE CONFIRMATION MODAL (Replaces alert/confirm) -->
+  <div id="confirmModal" class="hidden fixed inset-0 z-[60] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-white dark:bg-[#1c1c22] rounded-3xl p-5 space-y-4 shadow-2xl animate-slide-up border border-slate-200/70 dark:border-zinc-800">
+      <div class="flex items-start gap-3">
+        <div id="confirmIconWrap" class="w-10 h-10 rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center shrink-0">
+          <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h4 id="confirmTitle" class="text-base font-extrabold">Confirm Action</h4>
+          <p id="confirmMessage" class="text-xs text-slate-500 dark:text-zinc-400 mt-1 leading-relaxed"></p>
+        </div>
+      </div>
+      <div class="flex gap-2.5 pt-1">
+        <button id="confirmCancelBtn" class="flex-1 py-2.5 rounded-2xl bg-slate-100 dark:bg-zinc-800 text-xs font-bold">Cancel</button>
+        <button id="confirmOkBtn" class="flex-1 py-2.5 rounded-2xl bg-brand-500 text-white text-xs font-bold">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toastBanner" class="hidden fixed top-5 left-1/2 -translate-x-1/2 z-[70] max-w-sm w-[90%] px-4 py-3 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold shadow-xl flex items-center gap-2.5 animate-slide-up">
+    <i id="toastIcon" data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 dark:text-emerald-600 shrink-0"></i>
+    <span id="toastText" class="flex-1"></span>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================
+      // 1. INDEXEDDB PERSISTENCE LAYER (with safe fallback)
+      // =========================================================
+      const DB_NAME = 'MotoLogDB';
+      const DB_VERSION = 1;
+      const AVATAR_COLORS = ['#ff5a1f', '#3b82f6', '#10b981', '#8b5cf6', '#ec4899', '#f59e0b'];
+
+      const state = {
+        db: null,
+        storageMode: 'IndexedDB',
+        currentView: 'home',
+        trips: [],
+        fuel: [],
+        drivers: [],
+        settings: {
+          theme: 'light',
+          vehicleName: 'RE Hunter 350',
+          lastOdometer: 0,
+          seeded: false
+        },
+        tripPeriodFilter: 'all',
+        tripDriverFilter: 'all',
+        tripSearchQuery: '',
+        pendingTripPhoto: null,
+        pendingFuelPhoto: null,
+        selectedNewDriverColor: AVATAR_COLORS[0],
+        charts: {}
+      };
+
+      function generateId(prefix) {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+          return `${prefix}_${window.crypto.randomUUID()}`;
+        }
+        return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+      }
+
+      function openDatabase() {
+        return new Promise((resolve) => {
+          if (!window.indexedDB) {
+            state.storageMode = 'Memory Fallback (IndexedDB unavailable)';
+            resolve(null);
+            return;
+          }
+          try {
+            const req = indexedDB.open(DB_NAME, DB_VERSION);
+            req.onupgradeneeded = (e) => {
+              const db = e.target.result;
+              if (!db.objectStoreNames.contains('trips')) {
+                const ts = db.createObjectStore('trips', { keyPath: 'id' });
+                ts.createIndex('date', 'date', { unique: false });
+                ts.createIndex('driverId', 'driverId', { unique: false });
+              }
+              if (!db.objectStoreNames.contains('fuel')) {
+                const fs = db.createObjectStore('fuel', { keyPath: 'id' });
+                fs.createIndex('date', 'date', { unique: false });
+                fs.createIndex('driverId', 'driverId', { unique: false });
+              }
+              if (!db.objectStoreNames.contains('drivers')) {
+                db.createObjectStore('drivers', { keyPath: 'id' });
+              }
+              if (!db.objectStoreNames.contains('settings')) {
+                db.createObjectStore('settings', { keyPath: 'key' });
+              }
+            };
+            req.onsuccess = (e) => {
+              state.db = e.target.result;
+              state.storageMode = 'IndexedDB (Persistent)';
+              resolve(state.db);
+            };
+            req.onerror = () => {
+              state.storageMode = 'Memory Fallback (DB Error)';
+              resolve(null);
+            };
+          } catch (err) {
+            state.storageMode = 'Memory Fallback';
+            resolve(null);
+          }
+        });
+      }
+
+      function dbGetAll(storeName) {
+        return new Promise((resolve) => {
+          if (!state.db) return resolve([]);
+          try {
+            const tx = state.db.transaction(storeName, 'readonly');
+            const req = tx.objectStore(storeName).getAll();
+            req.onsuccess = () => resolve(req.result || []);
+            req.onerror = () => resolve([]);
+          } catch {
+            resolve([]);
+          }
+        });
+      }
+
+      function dbPut(storeName, value) {
+        return new Promise((resolve, reject) => {
+          if (!state.db) return resolve(value);
+          try {
+            const tx = state.db.transaction(storeName, 'readwrite');
+            const req = tx.objectStore(storeName).put(value);
+            req.onsuccess = () => resolve(value);
+            req.onerror = (e) => reject(e.target.error);
+          } catch (err) {
+            reject(err);
+          }
+        });
+      }
+
+      function dbDelete(storeName, key) {
+        return new Promise((resolve, reject) => {
+          if (!state.db) return resolve();
+          try {
+            const tx = state.db.transaction(storeName, 'readwrite');
+            const req = tx.objectStore(storeName).delete(key);
+            req.onsuccess = () => resolve();
+            req.onerror = (e) => reject(e.target.error);
+          } catch (err) {
+            reject(err);
+          }
+        });
+      }
+
+      function dbClear(storeName) {
+        return new Promise((resolve) => {
+          if (!state.db) return resolve();
+          try {
+            const tx = state.db.transaction(storeName, 'readwrite');
+            const req = tx.objectStore(storeName).clear();
+            req.onsuccess = () => resolve();
+            req.onerror = () => resolve();
+          } catch {
+            resolve();
+          }
+        });
+      }
+
+      // =========================================================
+      // 2. DATE, FORMAT & SAMPLE DATA HELPERS
+      // =========================================================
+      function getTodayStr() {
+        const d = new Date();
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      }
+
+      function getNowTimeStr() {
+        const d = new Date();
+        return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      }
+
+      function offsetDateStr(daysAgo) {
+        const d = new Date();
+        d.setDate(d.getDate() - daysAgo);
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      }
+
+      function getStartOfWeek(dateObj) {
+        const d = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate());
+        const day = d.getDay(); // 0 Sun .. 6 Sat
+        const diff = (day === 0 ? -6 : 1 - day); // Monday start
+        d.setDate(d.getDate() + diff);
+        return d;
+      }
+
+      function parseLocalDate(dateStr) {
+        const [y, m, d] = dateStr.split('-').map(Number);
+        return new Date(y, m - 1, d);
+      }
+
+      function formatDisplayDate(dateStr) {
+        if (!dateStr) return '';
+        const d = parseLocalDate(dateStr);
+        return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+      }
+
+      function formatNum(n, decimals = 0) {
+        return Number(n || 0).toLocaleString('en-IN', {
+          minimumFractionDigits: decimals,
+          maximumFractionDigits: decimals
+        });
+      }
+
+      function computeLatestOdometer() {
+        let maxOdo = 0;
+        state.trips.forEach(t => { if (Number(t.endOdo) > maxOdo) maxOdo = Number(t.endOdo); });
+        state.fuel.forEach(f => { if (Number(f.odometer) > maxOdo) maxOdo = Number(f.odometer); });
+        return maxOdo;
+      }
+
+      async function seedDemoData() {
+        const d1 = { id: 'drv_aarav', name: 'Aarav Sharma', color: '#ff5a1f', createdAt: new Date().toISOString() };
+        const d2 = { id: 'drv_kabir', name: 'Kabir Verma', color: '#3b82f6', createdAt: new Date().toISOString() };
+        const d3 = { id: 'drv_rhea', name: 'Rhea Nair', color: '#10b981', createdAt: new Date().toISOString() };
+        const drivers = [d1, d2, d3];
+
+        const sampleTrips = [
+          { id: generateId('trp'), date: offsetDateStr(38), time: '08:15', driverId: d1.id, startOdo: 14120, endOdo: 14168, distance: 48, notes: 'Morning highway cruise', photo: null, createdAt: new Date().toISOString() },
+          { id: generateId('trp'), date: offsetDateStr(28), time: '17:40', driverId: d2.id, startOdo: 14168, endOdo: 14205, distance: 37, notes: 'City commute & errands', photo: null, createdAt: new Date().toISOString() },
+          { id: generateId('trp'), date: offsetDateStr(19), time: '07:30', driverId: d3.id, startOdo: 14205, endOdo: 14274, distance: 69, notes: 'Weekend breakfast ride', photo: null, createdAt: new Date().toISOString() },
+          { id: generateId('trp'), date: offsetDateStr(12), time: '09:10', driverId: d1.id, startOdo: 14274, endOdo: 14318, distance: 44, notes: 'Client visit across town', photo: null, createdAt: new Date().toISOString() },
+          { id: generateId('trp'), date: offsetDateStr(6), time: '18:05', driverId: d2.id, startOdo: 14318, endOdo: 14352, distance: 34, notes: 'Evening ring road loop', photo: null, createdAt: new Date().toISOString() },
+          { id: generateId('trp'), date: offsetDateStr(4), time: '08:00', driverId: d1.id, startOdo: 14352, endOdo: 14415, distance: 63, notes: 'Expressway run', photo: null, createdAt: new Date().toISOString() },
+          { id: generateId('trp'), date: offsetDateStr(2), time: '16:20', driverId: d3.id, startOdo: 14415, endOdo: 14449, distance: 34, notes: 'Service check & ride back', photo: null, createdAt: new Date().toISOString() },
+          { id: generateId('trp'), date: offsetDateStr(1), time: '10:30', driverId: d1.id, startOdo: 14449, endOdo: 14486, distance: 37, notes: 'Office commute', photo: null, createdAt: new Date().toISOString() },
+          { id: generateId('trp'), date: offsetDateStr(0), time: '09:15', driverId: d1.id, startOdo: 14486, endOdo: 14514, distance: 28, notes: 'Morning market & studio run', photo: null, createdAt: new Date().toISOString() }
+        ];
+
+        const sampleFuel = [
+          { id: generateId('ful'), date: offsetDateStr(35), time: '18:10', driverId: d1.id, litres: 8.2, amount: 785, pricePerLitre: 95.73, odometer: 14168, pump: 'IndianOil Highway', photo: null, createdAt: new Date().toISOString() },
+          { id: generateId('ful'), date: offsetDateStr(15), time: '11:25', driverId: d2.id, litres: 6.5, amount: 620, pricePerLitre: 95.38, odometer: 14310, pump: 'HPCL City Center', photo: null, createdAt: new Date().toISOString() },
+          { id: generateId('ful'), date: offsetDateStr(3), time: '19:05', driverId: d1.id, litres: 5.8, amount: 552, pricePerLitre: 95.17, odometer: 14445, pump: 'Bharat Petroleum', photo: null, createdAt: new Date().toISOString() }
+        ];
+
+        await clearAllStores(false);
+        state.drivers = drivers;
+        state.trips = sampleTrips;
+        state.fuel = sampleFuel;
+        state.settings.seeded = true;
+        state.settings.lastOdometer = 14514;
+
+        for (const drv of drivers) await dbPut('drivers', drv);
+        for (const trp of sampleTrips) await dbPut('trips', trp);
+        for (const ful of sampleFuel) await dbPut('fuel', ful);
+        await saveSettings();
+      }
+
+      async function clearAllStores(resetSeedFlag = true) {
+        await dbClear('trips');
+        await dbClear('fuel');
+        await dbClear('drivers');
+        state.trips = [];
+        state.fuel = [];
+        state.drivers = [];
+        state.settings.lastOdometer = 0;
+        if (resetSeedFlag) {
+          state.settings.seeded = true;
+          await saveSettings();
+        }
+      }
+
+      async function saveSettings() {
+        await dbPut('settings', { key: 'app_settings', value: state.settings });
+      }
+
+      async function loadAllFromDB() {
+        await openDatabase();
+        const [drivers, trips, fuel, settingsRows] = await Promise.all([
+          dbGetAll('drivers'),
+          dbGetAll('trips'),
+          dbGetAll('fuel'),
+          dbGetAll('settings')
+        ]);
+
+        const savedSettings = settingsRows.find(r => r.key === 'app_settings');
+        if (savedSettings && savedSettings.value) {
+          state.settings = { ...state.settings, ...savedSettings.value };
+        }
+
+        if (!state.settings.seeded && drivers.length === 0 && trips.length === 0) {
+          await seedDemoData();
+        } else {
+          state.drivers = drivers;
+          state.trips = trips;
+          state.fuel = fuel;
+          state.settings.lastOdometer = computeLatestOdometer();
+        }
+      }
+
+      // =========================================================
+      // 3. UI UTILITIES (Toast, Confirmation Modal, Theme)
+      // =========================================================
+      let toastTimer = null;
+      function showToast(message, type = 'success') {
+        const banner = document.getElementById('toastBanner');
+        const text = document.getElementById('toastText');
+        const icon = document.getElementById('toastIcon');
+        text.textContent = message;
+        icon.setAttribute('data-lucide', type === 'error' ? 'alert-circle' : 'check-circle-2');
+        icon.className = `w-4 h-4 shrink-0 ${type === 'error' ? 'text-rose-400' : 'text-emerald-400 dark:text-emerald-600'}`;
+        banner.classList.remove('hidden');
+        lucide.createIcons();
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => banner.classList.add('hidden'), 3200);
+      }
+
+      function showConfirm({ title, message, confirmText = 'Confirm', danger = false }) {
+        return new Promise((resolve) => {
+          const modal = document.getElementById('confirmModal');
+          const titleEl = document.getElementById('confirmTitle');
+          const msgEl = document.getElementById('confirmMessage');
+          const okBtn = document.getElementById('confirmOkBtn');
+          const cancelBtn = document.getElementById('confirmCancelBtn');
+          const iconWrap = document.getElementById('confirmIconWrap');
+
+          titleEl.textContent = title;
+          msgEl.textContent = message;
+          okBtn.textContent = confirmText;
+          okBtn.className = `flex-1 py-2.5 rounded-2xl text-white text-xs font-bold ${danger ? 'bg-rose-600' : 'bg-brand-500'}`;
+          iconWrap.className = `w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${danger ? 'bg-rose-500/15 text-rose-500' : 'bg-amber-500/15 text-amber-500'}`;
+
+          modal.classList.remove('hidden');
+
+          const cleanup = (result) => {
+            modal.classList.add('hidden');
+            okBtn.removeEventListener('click', onOk);
+            cancelBtn.removeEventListener('click', onCancel);
+            resolve(result);
+          };
+          const onOk = () => cleanup(true);
+          const onCancel = () => cleanup(false);
+
+          okBtn.addEventListener('click', onOk);
+          cancelBtn.addEventListener('click', onCancel);
+        });
+      }
+
+      function applyTheme(theme) {
+        const html = document.documentElement;
+        if (theme === 'dark') {
+          html.classList.add('dark');
+        } else {
+          html.classList.remove('dark');
+        }
+        const icon = document.getElementById('themeIcon');
+        if (icon) {
+          icon.setAttribute('data-lucide', theme === 'dark' ? 'sun' : 'moon');
+        }
+        lucide.createIcons();
+      }
+
+      async function toggleTheme() {
+        state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
+        applyTheme(state.settings.theme);
+        await saveSettings();
+        if (state.currentView === 'analytics') {
+          renderAnalytics();
+        }
+      }
+
+      // =========================================================
+      // 4. IMAGE COMPRESSION FOR RELIABLE INDEXEDDB STORAGE
+      // =========================================================
+      function readImageAsDataUrl(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            const img = new Image();
+            img.onload = () => {
+              const maxDim = 1100;
+              let { width, height } = img;
+              if (width > maxDim || height > maxDim) {
+                if (width > height) {
+                  height = Math.round((height * maxDim) / width);
+                  width = maxDim;
+                } else {
+                  width = Math.round((width * maxDim) / height);
+                  height = maxDim;
+                }
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = width;
+              canvas.height = height;
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(img, 0, 0, width, height);
+              resolve(canvas.toDataURL('image/jpeg', 0.82));
+            };
+            img.onerror = () => resolve(e.target.result);
+            img.src = e.target.result;
+          };
+          reader.onerror = () => reject(new Error('Failed to read image'));
+          reader.readAsDataURL(file);
+        });
+      }
+
+      // =========================================================
+      // 5. ANALYTICS & FUEL CALCULATIONS
+      // =========================================================
+      function getDriverById(id) {
+        return state.drivers.find(d => d.id === id) || { id, name: 'Unknown Driver', color: '#64748b' };
+      }
+
+      function computeFuelEfficiency() {
+        const valid = state.fuel
+          .filter(f => Number(f.odometer) > 0 && Number(f.litres) > 0)
+          .sort((a, b) => Number(a.odometer) - Number(b.odometer));
+
+        if (valid.length < 2) return null;
+        const firstOdo = Number(valid[0].odometer);
+        const lastOdo = Number(valid[valid.length - 1].odometer);
+        const distanceCovered = lastOdo - firstOdo;
+        if (distanceCovered <= 0) return null;
+
+        const litresUsed = valid.slice(1).reduce((sum, f) => sum + Number(f.litres), 0);
+        if (litresUsed <= 0) return null;
+
+        return {
+          kmPerLitre: distanceCovered / litresUsed,
+          distanceCovered,
+          litresUsed,
+          refillsCount: valid.length
+        };
+      }
+
+      function getTripsInPeriod(period) {
+        const today = getTodayStr();
+        const now = new Date();
+        const weekStart = getStartOfWeek(now);
+        const monthPrefix = today.slice(0, 7);
+
+        return state.trips.filter(t => {
+          if (period === 'daily') return t.date === today;
+          if (period === 'weekly') {
+            const d = parseLocalDate(t.date);
+            return d >= weekStart && d <= now;
+          }
+          if (period === 'monthly') return t.date.startsWith(monthPrefix);
+          return true;
+        });
+      }
+
+      // =========================================================
+      // 6. RENDERING VIEWS
+      // =========================================================
+      function switchView(viewName) {
+        state.currentView = viewName;
+        ['home', 'trips', 'fuel', 'analytics'].forEach(v => {
+          const el = document.getElementById(`view-${v}`);
+          if (el) el.classList.toggle('hidden', v !== viewName);
+        });
+
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+          const active = btn.dataset.nav === viewName;
+          btn.className = `nav-btn flex flex-col items-center justify-center gap-1 ${active ? 'text-brand-500' : 'text-slate-400 dark:text-zinc-500'}`;
+        });
+
+        if (viewName === 'home') renderDashboard();
+        if (viewName === 'trips') renderTripsView();
+        if (viewName === 'fuel') renderFuelView();
+        if (viewName === 'analytics') renderAnalytics();
+
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      function renderTripCardHTML(trip) {
+        const drv = getDriverById(trip.driverId);
+        const initials = drv.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+        return `
+          <div data-trip-id="${trip.id}" class="trip-card cursor-pointer rounded-3xl bg-white dark:bg-[#16161a] p-4 shadow-soft dark:shadow-soft-dark border border-slate-200/60 dark:border-zinc-800/80 active:scale-[0.99] transition">
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-11 h-11 rounded-2xl flex items-center justify-center text-white font-bold text-sm shrink-0 shadow-sm" style="background-color: ${drv.color}">
+                  ${initials}
+                </div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <p class="font-bold text-sm text-slate-900 dark:text-white truncate">${drv.name}</p>
+                    ${trip.photo ? '<i data-lucide="image" class="w-3.5 h-3.5 text-brand-500 shrink-0"></i>' : ''}
+                  </div>
+                  <p class="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">${formatDisplayDate(trip.date)} • ${trip.time}</p>
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <p class="text-base font-extrabold tabular-nums text-brand-500">+${formatNum(trip.distance, 1)} km</p>
+                <p class="text-[11px] font-medium text-slate-400 tabular-nums mt-0.5">${formatNum(trip.startOdo)} → ${formatNum(trip.endOdo)}</p>
+              </div>
+            </div>
+            ${trip.notes ? `<p class="text-xs text-slate-500 dark:text-zinc-400 mt-2.5 pt-2.5 border-t border-slate-100 dark:border-zinc-800/70 line-clamp-1">${trip.notes}</p>` : ''}
+          </div>
+        `;
+      }
+
+      function renderDashboard() {
+        const today = getTodayStr();
+        const monthPrefix = today.slice(0, 7);
+        const now = new Date();
+        document.getElementById('headerDate').textContent = now.toLocaleDateString('en-IN', {
+          weekday: 'long', day: 'numeric', month: 'short', year: 'numeric'
+        });
+        document.getElementById('vehicleBadge').textContent = state.settings.vehicleName || 'Motorcycle';
+
+        const latestOdo = computeLatestOdometer();
+        state.settings.lastOdometer = latestOdo;
+
+        const todayKm = getTripsInPeriod('daily').reduce((s, t) => s + Number(t.distance), 0);
+        const weekKm = getTripsInPeriod('weekly').reduce((s, t) => s + Number(t.distance), 0);
+        const monthKm = getTripsInPeriod('monthly').reduce((s, t) => s + Number(t.distance), 0);
+
+        const monthFuelRecords = state.fuel.filter(f => f.date.startsWith(monthPrefix));
+        const monthLitres = monthFuelRecords.reduce((s, f) => s + Number(f.litres), 0);
+        const monthSpent = monthFuelRecords.reduce((s, f) => s + Number(f.amount), 0);
+
+        document.getElementById('dashOdometer').textContent = formatNum(latestOdo, 0);
+        document.getElementById('dashTodayKm').textContent = `${formatNum(todayKm, 1)} km`;
+        document.getElementById('dashWeekKm').textContent = `${formatNum(weekKm, 1)} km`;
+        document.getElementById('dashMonthKm').textContent = `${formatNum(monthKm, 1)} km`;
+        document.getElementById('dashMonthFuel').textContent = `${formatNum(monthLitres, 1)} L`;
+        document.getElementById('dashMonthFuelCost').textContent = `₹${formatNum(monthSpent, 0)} spent`;
+        document.getElementById('dashDriverCount').textContent = `${state.drivers.length} Driver${state.drivers.length === 1 ? '' : 's'}`;
+
+        const eff = computeFuelEfficiency();
+        document.getElementById('dashMileage').textContent = eff ? `${eff.kmPerLitre.toFixed(1)}` : '—';
+        document.getElementById('dashMileageSub').textContent = eff ? `km/L (${eff.refillsCount} refills)` : 'Need 2+ refills';
+
+        const sorted = [...state.trips].sort((a, b) => `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`));
+        const recent = sorted.slice(0, 4);
+        const container = document.getElementById('recentTripsList');
+
+        if (recent.length === 0) {
+          container.innerHTML = `
+            <div class="rounded-3xl bg-white dark:bg-[#16161a] p-8 text-center border border-dashed border-slate-300 dark:border-zinc-800">
+              <i data-lucide="map-pin" class="w-8 h-8 text-slate-300 dark:text-zinc-600 mx-auto"></i>
+              <p class="text-sm font-bold mt-2">No trips recorded yet</p>
+              <p class="text-xs text-slate-500 dark:text-zinc-400 mt-1">Tap Record Trip above to log your first journey.</p>
+            </div>
+          `;
+        } else {
+          container.innerHTML = recent.map(renderTripCardHTML).join('');
+        }
+        lucide.createIcons();
+      }
+
+      function renderTripsView() {
+        const driverSelect = document.getElementById('tripDriverFilter');
+        const currentVal = state.tripDriverFilter;
+        driverSelect.innerHTML = '<option value="all">All Drivers</option>' +
+          state.drivers.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+        driverSelect.value = currentVal;
+
+        document.querySelectorAll('.trip-period-btn').forEach(btn => {
+          const active = btn.dataset.period === state.tripPeriodFilter;
+          btn.className = `trip-period-btn px-3.5 py-1.5 rounded-full text-xs font-semibold transition shrink-0 ${
+            active
+              ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-sm'
+              : 'bg-white dark:bg-[#16161a] text-slate-600 dark:text-zinc-300 border border-slate-200/80 dark:border-zinc-800'
+          }`;
+        });
+
+        let filtered = getTripsInPeriod(state.tripPeriodFilter);
+        if (state.tripDriverFilter !== 'all') {
+          filtered = filtered.filter(t => t.driverId === state.tripDriverFilter);
+        }
+        const q = state.tripSearchQuery.trim().toLowerCase();
+        if (q) {
+          filtered = filtered.filter(t => {
+            const drv = getDriverById(t.driverId).name.toLowerCase();
+            return t.date.includes(q) || drv.includes(q) || (t.notes || '').toLowerCase().includes(q);
+          });
+        }
+
+        filtered.sort((a, b) => `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`));
+        const totalKm = filtered.reduce((s, t) => s + Number(t.distance), 0);
+        document.getElementById('tripFilteredTotalKm').textContent = `${formatNum(totalKm, 1)} km`;
+
+        const container = document.getElementById('allTripsList');
+        if (filtered.length === 0) {
+          container.innerHTML = `
+            <div class="rounded-3xl bg-white dark:bg-[#16161a] p-8 text-center border border-dashed border-slate-300 dark:border-zinc-800">
+              <i data-lucide="search-x" class="w-8 h-8 text-slate-300 dark:text-zinc-600 mx-auto"></i>
+              <p class="text-sm font-bold mt-2">No matching trips</p>
+              <p class="text-xs text-slate-500 dark:text-zinc-400 mt-1">Try adjusting your period, driver filter, or search query.</p>
+            </div>
+          `;
+        } else {
+          container.innerHTML = filtered.map(renderTripCardHTML).join('');
+        }
+        lucide.createIcons();
+      }
+
+      function renderFuelView() {
+        const totalLitres = state.fuel.reduce((s, f) => s + Number(f.litres), 0);
+        const totalSpent = state.fuel.reduce((s, f) => s + Number(f.amount), 0);
+        const avgPrice = totalLitres > 0 ? totalSpent / totalLitres : 0;
+
+        const monthPrefix = getTodayStr().slice(0, 7);
+        const monthSpent = state.fuel
+          .filter(f => f.date.startsWith(monthPrefix))
+          .reduce((s, f) => s + Number(f.amount), 0);
+
+        document.getElementById('fuelTotalLitres').textContent = `${formatNum(totalLitres, 2)} L`;
+        document.getElementById('fuelAvgPrice').textContent = `Avg ₹${avgPrice.toFixed(2)}/L`;
+        document.getElementById('fuelTotalSpent').textContent = `₹${formatNum(totalSpent, 0)}`;
+        document.getElementById('fuelMonthSpent').textContent = `₹${formatNum(monthSpent, 0)} this month`;
+
+        const eff = computeFuelEfficiency();
+        if (eff) {
+          document.getElementById('fuelEconomyValue').textContent = `${eff.kmPerLitre.toFixed(2)} km/L`;
+          document.getElementById('fuelEconomyHint').textContent = `Based on ${formatNum(eff.distanceCovered, 0)} km across ${eff.refillsCount} odometer-linked refills`;
+        } else {
+          document.getElementById('fuelEconomyValue').textContent = 'Insufficient data';
+          document.getElementById('fuelEconomyHint').textContent = 'Requires at least 2 refills with increasing odometer readings';
+        }
+
+        const sorted = [...state.fuel].sort((a, b) => `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`));
+        const listEl = document.getElementById('fuelRecordsList');
+        if (sorted.length === 0) {
+          listEl.innerHTML = `
+            <div class="rounded-3xl bg-white dark:bg-[#16161a] p-8 text-center border border-dashed border-slate-300 dark:border-zinc-800">
+              <i data-lucide="fuel" class="w-8 h-8 text-slate-300 dark:text-zinc-600 mx-auto"></i>
+              <p class="text-sm font-bold mt-2">No fuel records yet</p>
+              <p class="text-xs text-slate-500 dark:text-zinc-400 mt-1">Log your petrol refills to track spending and mileage.</p>
+            </div>
+          `;
+        } else {
+          listEl.innerHTML = sorted.map(f => {
+            const drv = getDriverById(f.driverId);
+            return `
+              <div class="rounded-3xl bg-white dark:bg-[#16161a] p-4 shadow-soft dark:shadow-soft-dark border border-slate-200/60 dark:border-zinc-800/80 space-y-2.5">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-10 h-10 rounded-2xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                      <i data-lucide="droplet" class="w-5 h-5"></i>
+                    </div>
+                    <div class="min-w-0">
+                      <p class="font-bold text-sm truncate">${f.pump || 'Petrol Refill'}</p>
+                      <p class="text-xs text-slate-500 dark:text-zinc-400">${formatDisplayDate(f.date)} • ${f.time} • ${drv.name}</p>
+                    </div>
+                  </div>
+                  <div class="text-right shrink-0">
+                    <p class="font-extrabold text-base tabular-nums text-emerald-600 dark:text-emerald-400">₹${formatNum(f.amount, 0)}</p>
+                    <p class="text-[11px] font-medium text-slate-400 tabular-nums">${formatNum(f.litres, 2)} L @ ₹${Number(f.pricePerLitre).toFixed(2)}/L</p>
+                  </div>
+                </div>
+                ${f.photo ? `<img src="${f.photo}" alt="Fuel receipt" class="w-full max-h-32 object-cover rounded-2xl border border-slate-200 dark:border-zinc-800" />` : ''}
+                <div class="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-zinc-800/70 text-xs">
+                  <span class="text-slate-500 dark:text-zinc-400 font-medium tabular-nums">Odo: ${formatNum(f.odometer)} km</span>
+                  <div class="flex items-center gap-3">
+                    <button data-edit-fuel="${f.id}" class="font-semibold text-blue-500">Edit</button>
+                    <button data-delete-fuel="${f.id}" class="font-semibold text-rose-500">Delete</button>
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+        lucide.createIcons();
+      }
+
+      // =========================================================
+      // 7. ANALYTICS, CHARTS & REPORTS (PDF + CSV)
+      // =========================================================
+      function destroyCharts() {
+        Object.values(state.charts).forEach(ch => { if (ch) ch.destroy(); });
+        state.charts = {};
+      }
+
+      function renderAnalytics() {
+        const today = getTodayStr();
+        const now = new Date();
+        const weekStart = getStartOfWeek(now);
+        const monthPrefix = today.slice(0, 7);
+
+        const weekTrips = getTripsInPeriod('weekly');
+        const weekDist = weekTrips.reduce((s, t) => s + Number(t.distance), 0);
+        const weekAvg = weekTrips.length > 0 ? weekDist / weekTrips.length : 0;
+
+        const driverWeekDist = {};
+        weekTrips.forEach(t => {
+          driverWeekDist[t.driverId] = (driverWeekDist[t.driverId] || 0) + Number(t.distance);
+        });
+        let topDriverName = '—';
+        let maxWeekDrv = -1;
+        Object.entries(driverWeekDist).forEach(([id, km]) => {
+          if (km > maxWeekDrv) {
+            maxWeekDrv = km;
+            topDriverName = getDriverById(id).name;
+          }
+        });
+
+        const weekFuel = state.fuel.filter(f => {
+          const d = parseLocalDate(f.date);
+          return d >= weekStart && d <= now;
+        });
+        const weekLitres = weekFuel.reduce((s, f) => s + Number(f.litres), 0);
+        const weekSpend = weekFuel.reduce((s, f) => s + Number(f.amount), 0);
+
+        document.getElementById('weeklyReportRange').textContent = `${weekStart.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} – ${now.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`;
+        document.getElementById('repWeekDist').textContent = `${formatNum(weekDist, 1)} km`;
+        document.getElementById('repWeekTrips').textContent = `${weekTrips.length}`;
+        document.getElementById('repWeekAvg').textContent = `${formatNum(weekAvg, 1)} km`;
+        document.getElementById('repWeekDriver').textContent = topDriverName;
+        document.getElementById('repWeekFuel').textContent = `${formatNum(weekLitres, 1)} L`;
+        document.getElementById('repWeekSpend').textContent = `₹${formatNum(weekSpend, 0)}`;
+
+        const monthTrips = getTripsInPeriod('monthly');
+        const monthKm = monthTrips.reduce((s, t) => s + Number(t.distance), 0);
+        const monthAvg = monthTrips.length > 0 ? monthKm / monthTrips.length : 0;
+        const monthFuel = state.fuel.filter(f => f.date.startsWith(monthPrefix));
+        const monthLitres = monthFuel.reduce((s, f) => s + Number(f.litres), 0);
+        const monthSpend = monthFuel.reduce((s, f) => s + Number(f.amount), 0);
+
+        document.getElementById('monthlyReportTitle').textContent = now.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+        document.getElementById('repMonthKm').textContent = `${formatNum(monthKm, 1)} km`;
+        document.getElementById('repMonthAvg').textContent = `${formatNum(monthAvg, 1)} km`;
+        document.getElementById('repMonthFuel').textContent = `${formatNum(monthLitres, 1)} L`;
+        document.getElementById('repMonthSpend').textContent = `₹${formatNum(monthSpend, 0)}`;
+
+        const drvMonthMap = {};
+        state.drivers.forEach(d => { drvMonthMap[d.id] = 0; });
+        monthTrips.forEach(t => { drvMonthMap[t.driverId] = (drvMonthMap[t.driverId] || 0) + Number(t.distance); });
+        const maxDrvMonthKm = Math.max(1, ...Object.values(drvMonthMap));
+        document.getElementById('monthlyDriverComparison').innerHTML = Object.entries(drvMonthMap).map(([id, km]) => {
+          const drv = getDriverById(id);
+          const pct = Math.round((km / maxDrvMonthKm) * 100);
+          return `
+            <div class="space-y-1">
+              <div class="flex justify-between text-xs font-semibold">
+                <span>${drv.name}</span>
+                <span class="tabular-nums">${formatNum(km, 1)} km</span>
+              </div>
+              <div class="h-2 rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden">
+                <div class="h-full rounded-full transition-all duration-300" style="width:${pct}%; background-color:${drv.color}"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        renderAllCharts();
+      }
+
+      function renderAllCharts() {
+        destroyCharts();
+        const isDark = state.settings.theme === 'dark';
+        const gridColor = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.07)';
+        const tickColor = isDark ? '#9ca3af' : '#64748b';
+        const baseOptions = {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: tickColor, font: { size: 11 } } },
+            y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: tickColor, font: { size: 11 } } }
+          }
+        };
+
+        const dailyLabels = [];
+        const dailyData = [];
+        for (let i = 6; i >= 0; i--) {
+          const ds = offsetDateStr(i);
+          const d = parseLocalDate(ds);
+          dailyLabels.push(d.toLocaleDateString('en-IN', { weekday: 'short' }));
+          dailyData.push(state.trips.filter(t => t.date === ds).reduce((s, t) => s + Number(t.distance), 0));
+        }
+        state.charts.daily = new Chart(document.getElementById('chartDaily'), {
+          type: 'bar',
+          data: {
+            labels: dailyLabels,
+            datasets: [{ data: dailyData, backgroundColor: '#ff5a1f', borderRadius: 8 }]
+          },
+          options: baseOptions
+        });
+
+        const weeklyLabels = [];
+        const weeklyData = [];
+        const now = new Date();
+        for (let w = 5; w >= 0; w--) {
+          const ref = new Date(now);
+          ref.setDate(ref.getDate() - w * 7);
+          const ws = getStartOfWeek(ref);
+          const we = new Date(ws);
+          we.setDate(we.getDate() + 6);
+          weeklyLabels.push(ws.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }));
+          const sum = state.trips
+            .filter(t => {
+              const td = parseLocalDate(t.date);
+              return td >= ws && td <= we;
+            })
+            .reduce((s, t) => s + Number(t.distance), 0);
+          weeklyData.push(sum);
+        }
+        state.charts.weekly = new Chart(document.getElementById('chartWeekly'), {
+          type: 'line',
+          data: {
+            labels: weeklyLabels,
+            datasets: [{
+              data: weeklyData,
+              borderColor: '#3b82f6',
+              backgroundColor: 'rgba(59,130,246,0.14)',
+              fill: true,
+              tension: 0.35,
+              pointRadius: 4
+            }]
+          },
+          options: baseOptions
+        });
+
+        const monthLabels = [];
+        const monthDistData = [];
+        const monthFuelData = [];
+        for (let m = 5; m >= 0; m--) {
+          const d = new Date(now.getFullYear(), now.getMonth() - m, 1);
+          const prefix = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+          monthLabels.push(d.toLocaleDateString('en-IN', { month: 'short' }));
+          monthDistData.push(state.trips.filter(t => t.date.startsWith(prefix)).reduce((s, t) => s + Number(t.distance), 0));
+          monthFuelData.push(state.fuel.filter(f => f.date.startsWith(prefix)).reduce((s, f) => s + Number(f.amount), 0));
+        }
+        state.charts.monthly = new Chart(document.getElementById('chartMonthly'), {
+          type: 'bar',
+          data: {
+            labels: monthLabels,
+            datasets: [{ data: monthDistData, backgroundColor: '#8b5cf6', borderRadius: 8 }]
+          },
+          options: baseOptions
+        });
+
+        state.charts.fuel = new Chart(document.getElementById('chartFuel'), {
+          type: 'bar',
+          data: {
+            labels: monthLabels,
+            datasets: [{ data: monthFuelData, backgroundColor: '#10b981', borderRadius: 8 }]
+          },
+          options: baseOptions
+        });
+
+        const drvLabels = state.drivers.map(d => d.name);
+        const drvData = state.drivers.map(d =>
+          state.trips.filter(t => t.driverId === d.id).reduce((s, t) => s + Number(t.distance), 0)
+        );
+        const drvColors = state.drivers.map(d => d.color);
+        state.charts.drivers = new Chart(document.getElementById('chartDrivers'), {
+          type: 'bar',
+          data: {
+            labels: drvLabels,
+            datasets: [{ data: drvData, backgroundColor: drvColors, borderRadius: 8 }]
+          },
+          options: { ...baseOptions, indexAxis: 'y' }
+        });
+      }
+
+      function exportCsvReport() {
+        const rows = [['Type', 'Date', 'Time', 'Driver', 'Start Odo (km)', 'End Odo (km)', 'Distance (km)', 'Litres', 'Amount (INR)', 'Pump / Notes']];
+        state.trips.forEach(t => {
+          rows.push([
+            'Trip', t.date, t.time, getDriverById(t.driverId).name,
+            t.startOdo, t.endOdo, t.distance, '', '', `"${(t.notes || '').replace(/"/g, '""')}"`
+          ]);
+        });
+        state.fuel.forEach(f => {
+          rows.push([
+            'Fuel', f.date, f.time, getDriverById(f.driverId).name,
+            f.odometer, '', '', f.litres, f.amount, `"${(f.pump || '').replace(/"/g, '""')}"`
+          ]);
+        });
+        const csv = rows.map(r => r.join(',')).join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `MotoLog_Report_${getTodayStr()}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('CSV report downloaded');
+      }
+
+      function exportPdfReport() {
+        if (!window.jspdf || !window.jspdf.jsPDF) {
+          showToast('PDF library still loading, please retry', 'error');
+          return;
+        }
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+        doc.setFontSize(18);
+        doc.text('MotoLog — Travel & Fuel Report', 14, 18);
+        doc.setFontSize(10);
+        doc.setTextColor(100);
+        doc.text(`Generated: ${new Date().toLocaleString('en-IN')} | Vehicle: ${state.settings.vehicleName}`, 14, 25);
+
+        const totalKm = state.trips.reduce((s, t) => s + Number(t.distance), 0);
+        const totalLitres = state.fuel.reduce((s, f) => s + Number(f.litres), 0);
+        const totalSpent = state.fuel.reduce((s, f) => s + Number(f.amount), 0);
+
+        doc.setTextColor(20);
+        doc.setFontSize(12);
+        doc.text('Summary', 14, 36);
+        doc.setFontSize(10);
+        doc.text(`Total Trips: ${state.trips.length}   |   Total Distance: ${formatNum(totalKm, 1)} km`, 14, 43);
+        doc.text(`Total Fuel: ${formatNum(totalLitres, 2)} L   |   Total Spend: INR ${formatNum(totalSpent, 0)}`, 14, 49);
+
+        let y = 60;
+        doc.setFontSize(12);
+        doc.text('Recent Trips', 14, y);
+        y += 7;
+        doc.setFontSize(9);
+        const sortedTrips = [...state.trips].sort((a, b) => `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`)).slice(0, 20);
+        sortedTrips.forEach(t => {
+          if (y > 275) { doc.addPage(); y = 18; }
+          const line = `${t.date} ${t.time} | ${getDriverById(t.driverId).name} | ${t.startOdo} -> ${t.endOdo} km (+${t.distance} km)`;
+          doc.text(line, 14, y);
+          y += 6;
+        });
+
+        doc.save(`MotoLog_Report_${getTodayStr()}.pdf`);
+        showToast('PDF report downloaded');
+      }
+
+      // =========================================================
+      // 8. TRIP & FUEL MODALS + VALIDATION + CRUD
+      // =========================================================
+      function populateDriverSelect(selectId, selectedId) {
+        const el = document.getElementById(selectId);
+        el.innerHTML = state.drivers.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+        if (selectedId && state.drivers.some(d => d.id === selectedId)) {
+          el.value = selectedId;
+        }
+      }
+
+      function updateTripDistanceUI() {
+        const start = parseFloat(document.getElementById('tripStartOdo').value);
+        const end = parseFloat(document.getElementById('tripEndOdo').value);
+        const distEl = document.getElementById('tripCalcDist');
+        const errEl = document.getElementById('tripValidationErr');
+        const sugNote = document.getElementById('tripOdoSuggestionNote');
+        const editId = document.getElementById('tripEditId').value;
+
+        const latestOdo = computeLatestOdometer();
+        if (!editId && !isNaN(start) && latestOdo > 0 && Math.abs(start - latestOdo) > 0.01) {
+          document.getElementById('tripLastOdoSpan').textContent = formatNum(latestOdo, 1);
+          sugNote.classList.remove('hidden');
+        } else {
+          sugNote.classList.add('hidden');
+        }
+
+        if (isNaN(start) || isNaN(end)) {
+          distEl.textContent = '0.0 km';
+          errEl.classList.add('hidden');
+          return;
+        }
+        const diff = end - start;
+        if (diff < 0) {
+          distEl.textContent = 'Invalid';
+          errEl.textContent = 'Ending odometer cannot be lower than starting odometer.';
+          errEl.classList.remove('hidden');
+        } else {
+          distEl.textContent = `${diff.toFixed(1)} km`;
+          errEl.classList.add('hidden');
+        }
+      }
+
+      function openTripModal(editTrip = null) {
+        if (state.drivers.length === 0) {
+          showToast('Please add a driver first in Settings', 'error');
+          openSettingsModal();
+          return;
+        }
+        const modal = document.getElementById('tripModal');
+        document.getElementById('tripModalTitle').textContent = editTrip ? 'Edit Trip' : 'Record Trip';
+        document.getElementById('tripEditId').value = editTrip ? editTrip.id : '';
+        document.getElementById('tripDate').value = editTrip ? editTrip.date : getTodayStr();
+        document.getElementById('tripTime').value = editTrip ? editTrip.time : getNowTimeStr();
+        populateDriverSelect('tripDriver', editTrip ? editTrip.driverId : state.drivers[0].id);
+
+        const latestOdo = computeLatestOdometer();
+        document.getElementById('tripStartOdo').value = editTrip ? editTrip.startOdo : latestOdo;
+        document.getElementById('tripEndOdo').value = editTrip ? editTrip.endOdo : '';
+        document.getElementById('tripNotes').value = editTrip ? (editTrip.notes || '') : '';
+        state.pendingTripPhoto = editTrip ? (editTrip.photo || null) : null;
+
+        const prevImg = document.getElementById('tripPhotoPreview');
+        const rmBtn = document.getElementById('tripRemovePhotoBtn');
+        if (state.pendingTripPhoto) {
+          prevImg.src = state.pendingTripPhoto;
+          prevImg.classList.remove('hidden');
+          rmBtn.classList.remove('hidden');
+        } else {
+          prevImg.classList.add('hidden');
+          rmBtn.classList.add('hidden');
+        }
+
+        document.getElementById('tripValidationErr').classList.add('hidden');
+        updateTripDistanceUI();
+        modal.classList.remove('hidden');
+        lucide.createIcons();
+      }
+
+      async function handleTripSubmit(e) {
+        e.preventDefault();
+        const editId = document.getElementById('tripEditId').value;
+        const date = document.getElementById('tripDate').value;
+        const time = document.getElementById('tripTime').value;
+        const driverId = document.getElementById('tripDriver').value;
+        const startOdo = parseFloat(document.getElementById('tripStartOdo').value);
+        const endOdo = parseFloat(document.getElementById('tripEndOdo').value);
+        const notes = document.getElementById('tripNotes').value.trim();
+        const errEl = document.getElementById('tripValidationErr');
+
+        if (!date || !time || !driverId || isNaN(startOdo) || isNaN(endOdo)) {
+          errEl.textContent = 'Please complete all required fields.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        if (endOdo < startOdo) {
+          errEl.textContent = 'Ending odometer cannot be lower than starting odometer.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+
+        const distance = Number((endOdo - startOdo).toFixed(2));
+
+        const duplicate = state.trips.find(t =>
+          t.id !== editId && t.date === date && t.time === time &&
+          t.driverId === driverId && Number(t.startOdo) === startOdo && Number(t.endOdo) === endOdo
+        );
+        if (duplicate) {
+          errEl.textContent = 'A trip with these exact details already exists.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+
+        const latestOdo = computeLatestOdometer();
+        if (!editId && latestOdo > 0 && Math.abs(startOdo - latestOdo) > 0.01) {
+          const ok = await showConfirm({
+            title: 'Confirm Odometer Correction',
+            message: `Starting odometer (${formatNum(startOdo, 1)} km) differs from the last recorded reading (${formatNum(latestOdo, 1)} km). Save this manual correction?`,
+            confirmText: 'Save Correction'
+          });
+          if (!ok) return;
+        }
+
+        const existing = editId ? state.trips.find(t => t.id === editId) : null;
+        const record = {
+          id: editId || generateId('trp'),
+          date,
+          time,
+          driverId,
+          startOdo,
+          endOdo,
+          distance,
+          notes,
+          photo: state.pendingTripPhoto,
+          createdAt: existing ? existing.createdAt : new Date().toISOString(),
+          updatedAt: new Date().toISOString()
+        };
+
+        await dbPut('trips', record);
+        if (editId) {
+          state.trips = state.trips.map(t => t.id === editId ? record : t);
+        } else {
+          state.trips.push(record);
+        }
+        state.settings.lastOdometer = computeLatestOdometer();
+        await saveSettings();
+
+        document.getElementById('tripModal').classList.add('hidden');
+        showToast(editId ? 'Trip updated' : 'Trip recorded');
+        refreshActiveView();
+      }
+
+      function openTripDetail(tripId) {
+        const trip = state.trips.find(t => t.id === tripId);
+        if (!trip) return;
+        const drv = getDriverById(trip.driverId);
+        const body = document.getElementById('tripDetailBody');
+        body.innerHTML = `
+          <div class="rounded-2xl bg-slate-50 dark:bg-zinc-900 p-4 flex items-center justify-between">
+            <div>
+              <p class="text-xs text-slate-500 dark:text-zinc-400">${formatDisplayDate(trip.date)} • ${trip.time}</p>
+              <p class="text-base font-extrabold mt-0.5">${drv.name}</p>
+            </div>
+            <div class="text-right">
+              <p class="text-xl font-extrabold text-brand-500 tabular-nums">+${formatNum(trip.distance, 1)} km</p>
+              <p class="text-xs text-slate-500 dark:text-zinc-400 tabular-nums">${formatNum(trip.startOdo)} → ${formatNum(trip.endOdo)} km</p>
+            </div>
+          </div>
+          ${trip.notes ? `<div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 text-sm text-slate-700 dark:text-zinc-300">${trip.notes}</div>` : ''}
+          ${trip.photo ? `
+            <div class="space-y-1.5">
+              <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">Fuel Meter Photo</p>
+              <img src="${trip.photo}" alt="Fuel meter" class="w-full max-h-72 object-contain rounded-2xl bg-black/5 dark:bg-black/40 border border-slate-200 dark:border-zinc-800" />
+            </div>
+          ` : ''}
+          <p class="text-[11px] text-slate-400">Logged: ${new Date(trip.createdAt).toLocaleString('en-IN')}</p>
+          <div class="grid grid-cols-2 gap-3 pt-2">
+            <button id="detailEditTripBtn" class="py-3 rounded-2xl bg-slate-100 dark:bg-zinc-800 text-xs font-bold">Edit Trip</button>
+            <button id="detailDeleteTripBtn" class="py-3 rounded-2xl bg-rose-500/10 text-rose-600 dark:text-rose-400 text-xs font-bold">Delete Trip</button>
+          </div>
+        `;
+
+        document.getElementById('detailEditTripBtn').onclick = () => {
+          document.getElementById('tripDetailModal').classList.add('hidden');
+          openTripModal(trip);
+        };
+        document.getElementById('detailDeleteTripBtn').onclick = async () => {
+          const ok = await showConfirm({
+            title: 'Delete Trip?',
+            message: 'This trip record will be permanently removed from your device.',
+            confirmText: 'Delete',
+            danger: true
+          });
+          if (!ok) return;
+          await dbDelete('trips', trip.id);
+          state.trips = state.trips.filter(t => t.id !== trip.id);
+          state.settings.lastOdometer = computeLatestOdometer();
+          await saveSettings();
+          document.getElementById('tripDetailModal').classList.add('hidden');
+          showToast('Trip deleted');
+          refreshActiveView();
+        };
+
+        document.getElementById('tripDetailModal').classList.remove('hidden');
+      }
+
+      function updateFuelPriceUI() {
+        const litres = parseFloat(document.getElementById('fuelLitres').value);
+        const amount = parseFloat(document.getElementById('fuelAmount').value);
+        const el = document.getElementById('fuelCalcPrice');
+        if (litres > 0 && amount > 0) {
+          el.textContent = `₹${(amount / litres).toFixed(2)} / L`;
+        } else {
+          el.textContent = '₹0.00 / L';
+        }
+      }
+
+      function openFuelModal(editFuel = null) {
+        if (state.drivers.length === 0) {
+          showToast('Please add a driver first in Settings', 'error');
+          openSettingsModal();
+          return;
+        }
+        document.getElementById('fuelModalTitle').textContent = editFuel ? 'Edit Fuel Record' : 'Record Fuel Filling';
+        document.getElementById('fuelEditId').value = editFuel ? editFuel.id : '';
+        document.getElementById('fuelDate').value = editFuel ? editFuel.date : getTodayStr();
+        document.getElementById('fuelTime').value = editFuel ? editFuel.time : getNowTimeStr();
+        populateDriverSelect('fuelDriver', editFuel ? editFuel.driverId : state.drivers[0].id);
+
+        document.getElementById('fuelLitres').value = editFuel ? editFuel.litres : '';
+        document.getElementById('fuelAmount').value = editFuel ? editFuel.amount : '';
+        document.getElementById('fuelOdo').value = editFuel ? editFuel.odometer : computeLatestOdometer();
+        document.getElementById('fuelPump').value = editFuel ? (editFuel.pump || '') : '';
+        state.pendingFuelPhoto = editFuel ? (editFuel.photo || null) : null;
+
+        const prev = document.getElementById('fuelPhotoPreview');
+        const rm = document.getElementById('fuelRemovePhotoBtn');
+        if (state.pendingFuelPhoto) {
+          prev.src = state.pendingFuelPhoto;
+          prev.classList.remove('hidden');
+          rm.classList.remove('hidden');
+        } else {
+          prev.classList.add('hidden');
+          rm.classList.add('hidden');
+        }
+        document.getElementById('fuelValidationErr').classList.add('hidden');
+        updateFuelPriceUI();
+        document.getElementById('fuelModal').classList.remove('hidden');
+        lucide.createIcons();
+      }
+
+      async function handleFuelSubmit(e) {
+        e.preventDefault();
+        const editId = document.getElementById('fuelEditId').value;
+        const date = document.getElementById('fuelDate').value;
+        const time = document.getElementById('fuelTime').value;
+        const driverId = document.getElementById('fuelDriver').value;
+        const litres = parseFloat(document.getElementById('fuelLitres').value);
+        const amount = parseFloat(document.getElementById('fuelAmount').value);
+        const odometer = parseFloat(document.getElementById('fuelOdo').value);
+        const pump = document.getElementById('fuelPump').value.trim();
+        const errEl = document.getElementById('fuelValidationErr');
+
+        if (!date || !time || !driverId || !(litres > 0) || !(amount > 0) || isNaN(odometer) || odometer < 0) {
+          errEl.textContent = 'Please enter valid fuel quantity, amount, and odometer reading.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+
+        const duplicate = state.fuel.find(f =>
+          f.id !== editId && f.date === date && f.time === time &&
+          Number(f.odometer) === odometer && Number(f.amount) === amount
+        );
+        if (duplicate) {
+          errEl.textContent = 'A fuel record with these exact details already exists.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+
+        const existing = editId ? state.fuel.find(f => f.id === editId) : null;
+        const record = {
+          id: editId || generateId('ful'),
+          date,
+          time,
+          driverId,
+          litres: Number(litres.toFixed(2)),
+          amount: Number(amount.toFixed(2)),
+          pricePerLitre: Number((amount / litres).toFixed(2)),
+          odometer,
+          pump,
+          photo: state.pendingFuelPhoto,
+          createdAt: existing ? existing.createdAt : new Date().toISOString(),
+          updatedAt: new Date().toISOString()
+        };
+
+        await dbPut('fuel', record);
+        if (editId) {
+          state.fuel = state.fuel.map(f => f.id === editId ? record : f);
+        } else {
+          state.fuel.push(record);
+        }
+        state.settings.lastOdometer = computeLatestOdometer();
+        await saveSettings();
+
+        document.getElementById('fuelModal').classList.add('hidden');
+        showToast(editId ? 'Fuel record updated' : 'Fuel refill saved');
+        refreshActiveView();
+      }
+
+      // =========================================================
+      // 9. SETTINGS, DRIVERS & BACKUP/RESTORE
+      // =========================================================
+      function renderDriversSettingsList() {
+        const container = document.getElementById('driversListContainer');
+        if (state.drivers.length === 0) {
+          container.innerHTML = '<p class="text-xs text-slate-400 text-center py-3">No drivers added yet.</p>';
+          return;
+        }
+        container.innerHTML = state.drivers.map(d => {
+          const drvTrips = state.trips.filter(t => t.driverId === d.id);
+          const drvKm = drvTrips.reduce((s, t) => s + Number(t.distance), 0);
+          const drvFuel = state.fuel.filter(f => f.driverId === d.id).length;
+          const initials = d.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+          return `
+            <div class="flex items-center justify-between p-3 rounded-2xl bg-slate-50 dark:bg-zinc-900">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl flex items-center justify-center text-white font-bold text-xs shrink-0" style="background-color:${d.color}">${initials}</div>
+                <div class="min-w-0">
+                  <p class="text-sm font-bold truncate">${d.name}</p>
+                  <p class="text-[11px] text-slate-500 dark:text-zinc-400">${drvTrips.length} trips • ${formatNum(drvKm, 1)} km • ${drvFuel} fuel</p>
+                </div>
+              </div>
+              <button data-delete-driver="${d.id}" class="text-xs font-semibold text-rose-500 px-2 py-1">Remove</button>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function openSettingsModal() {
+        document.getElementById('vehicleNameInput').value = state.settings.vehicleName || '';
+        document.getElementById('storageStatusText').textContent = `Storage: ${state.storageMode} • ${state.trips.length} trips, ${state.fuel.length} fuel logs`;
+        document.getElementById('driverColorPicker').innerHTML = AVATAR_COLORS.map(c => `
+          <button type="button" data-pick-color="${c}" class="w-6 h-6 rounded-full border-2 ${state.selectedNewDriverColor === c ? 'border-slate-900 dark:border-white scale-110' : 'border-transparent'}" style="background-color:${c}"></button>
+        `).join('');
+        renderDriversSettingsList();
+        document.getElementById('settingsModal').classList.remove('hidden');
+      }
+
+      function refreshActiveView() {
+        if (state.currentView === 'home') renderDashboard();
+        if (state.currentView === 'trips') renderTripsView();
+        if (state.currentView === 'fuel') renderFuelView();
+        if (state.currentView === 'analytics') renderAnalytics();
+      }
+
+      // =========================================================
+      // 10. EVENT WIRING & INITIALIZATION
+      // =========================================================
+      function bindEvents() {
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+          btn.addEventListener('click', () => switchView(btn.dataset.nav));
+        });
+
+        document.getElementById('themeToggleBtn').addEventListener('click', toggleTheme);
+        document.getElementById('settingsThemeSwitch').addEventListener('click', toggleTheme);
+        document.getElementById('openSettingsBtn').addEventListener('click', openSettingsModal);
+        document.getElementById('manageDriversQuickBtn').addEventListener('click', openSettingsModal);
+        document.getElementById('qaRecordTrip').addEventListener('click', () => openTripModal());
+        document.getElementById('qaAddFuel').addEventListener('click', () => openFuelModal());
+        document.getElementById('qaViewHistory').addEventListener('click', () => switchView('trips'));
+        document.getElementById('seeAllTripsBtn').addEventListener('click', () => switchView('trips'));
+        document.getElementById('tripsAddBtn').addEventListener('click', () => openTripModal());
+        document.getElementById('fuelAddBtn').addEventListener('click', () => openFuelModal());
+
+        const sheet = document.getElementById('addActionSheet');
+        document.getElementById('centerAddBtn').addEventListener('click', () => sheet.classList.remove('hidden'));
+        document.getElementById('closeAddSheetBtn').addEventListener('click', () => sheet.classList.add('hidden'));
+        sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.classList.add('hidden'); });
+        document.getElementById('sheetRecordTripBtn').addEventListener('click', () => {
+          sheet.classList.add('hidden');
+          openTripModal();
+        });
+        document.getElementById('sheetRecordFuelBtn').addEventListener('click', () => {
+          sheet.classList.add('hidden');
+          openFuelModal();
+        });
+
+        document.getElementById('closeTripModalBtn').addEventListener('click', () => document.getElementById('tripModal').classList.add('hidden'));
+        document.getElementById('tripStartOdo').addEventListener('input', updateTripDistanceUI);
+        document.getElementById('tripEndOdo').addEventListener('input', updateTripDistanceUI);
+        document.getElementById('tripForm').addEventListener('submit', handleTripSubmit);
+        document.getElementById('inlineAddDriverFromTrip').addEventListener('click', () => {
+          document.getElementById('tripModal').classList.add('hidden');
+          openSettingsModal();
+          document.getElementById('addDriverInlineForm').classList.remove('hidden');
+        });
+
+        document.getElementById('tripPhotoInput').addEventListener('change', async (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+          state.pendingTripPhoto = await readImageAsDataUrl(file);
+          const prev = document.getElementById('tripPhotoPreview');
+          prev.src = state.pendingTripPhoto;
+          prev.classList.remove('hidden');
+          document.getElementById('tripRemovePhotoBtn').classList.remove('hidden');
+        });
+        document.getElementById('tripRemovePhotoBtn').addEventListener('click', () => {
+          state.pendingTripPhoto = null;
+          document.getElementById('tripPhotoInput').value = '';
+          document.getElementById('tripPhotoPreview').classList.add('hidden');
+          document.getElementById('tripRemovePhotoBtn').classList.add('hidden');
+        });
+
+        document.getElementById('closeFuelModalBtn').addEventListener('click', () => document.getElementById('fuelModal').classList.add('hidden'));
+        document.getElementById('fuelLitres').addEventListener('input', updateFuelPriceUI);
+        document.getElementById('fuelAmount').addEventListener('input', updateFuelPriceUI);
+        document.getElementById('fuelForm').addEventListener('submit', handleFuelSubmit);
+
+        document.getElementById('fuelPhotoInput').addEventListener('change', async (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+          state.pendingFuelPhoto = await readImageAsDataUrl(file);
+          const prev = document.getElementById('fuelPhotoPreview');
+          prev.src = state.pendingFuelPhoto;
+          prev.classList.remove('hidden');
+          document.getElementById('fuelRemovePhotoBtn').classList.remove('hidden');
+        });
+        document.getElementById('fuelRemovePhotoBtn').addEventListener('click', () => {
+          state.pendingFuelPhoto = null;
+          document.getElementById('fuelPhotoInput').value = '';
+          document.getElementById('fuelPhotoPreview').classList.add('hidden');
+          document.getElementById('fuelRemovePhotoBtn').classList.add('hidden');
+        });
+
+        document.getElementById('tripSearchInput').addEventListener('input', (e) => {
+          state.tripSearchQuery = e.target.value;
+          renderTripsView();
+        });
+        document.getElementById('tripDriverFilter').addEventListener('change', (e) => {
+          state.tripDriverFilter = e.target.value;
+          renderTripsView();
+        });
+        document.querySelectorAll('.trip-period-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.tripPeriodFilter = btn.dataset.period;
+            renderTripsView();
+          });
+        });
+
+        document.getElementById('mainContent').addEventListener('click', async (e) => {
+          const tripCard = e.target.closest('.trip-card');
+          if (tripCard) {
+            openTripDetail(tripCard.dataset.tripId);
+            return;
+          }
+          const editFuelBtn = e.target.closest('[data-edit-fuel]');
+          if (editFuelBtn) {
+            const f = state.fuel.find(x => x.id === editFuelBtn.dataset.editFuel);
+            if (f) openFuelModal(f);
+            return;
+          }
+          const delFuelBtn = e.target.closest('[data-delete-fuel]');
+          if (delFuelBtn) {
+            const id = delFuelBtn.dataset.deleteFuel;
+            const ok = await showConfirm({
+              title: 'Delete Fuel Record?',
+              message: 'This fuel refill entry will be permanently deleted.',
+              confirmText: 'Delete',
+              danger: true
+            });
+            if (!ok) return;
+            await dbDelete('fuel', id);
+            state.fuel = state.fuel.filter(f => f.id !== id);
+            state.settings.lastOdometer = computeLatestOdometer();
+            await saveSettings();
+            showToast('Fuel record deleted');
+            refreshActiveView();
+          }
+        });
+
+        document.getElementById('closeTripDetailBtn').addEventListener('click', () => {
+          document.getElementById('tripDetailModal').classList.add('hidden');
+        });
+
+        document.getElementById('closeSettingsBtn').addEventListener('click', () => {
+          document.getElementById('settingsModal').classList.add('hidden');
+        });
+        document.getElementById('saveVehicleNameBtn').addEventListener('click', async () => {
+          const val = document.getElementById('vehicleNameInput').value.trim();
+          if (!val) return;
+          state.settings.vehicleName = val;
+          await saveSettings();
+          refreshActiveView();
+          showToast('Motorcycle name updated');
+        });
+        document.getElementById('toggleAddDriverFormBtn').addEventListener('click', () => {
+          document.getElementById('addDriverInlineForm').classList.toggle('hidden');
+        });
+        document.getElementById('driverColorPicker').addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-pick-color]');
+          if (!btn) return;
+          state.selectedNewDriverColor = btn.dataset.pickColor;
+          openSettingsModal();
+        });
+        document.getElementById('saveNewDriverBtn').addEventListener('click', async () => {
+          const name = document.getElementById('newDriverNameInput').value.trim();
+          if (!name) return showToast('Enter driver name', 'error');
+          const drv = {
+            id: generateId('drv'),
+            name,
+            color: state.selectedNewDriverColor,
+            createdAt: new Date().toISOString()
+          };
+          await dbPut('drivers', drv);
+          state.drivers.push(drv);
+          document.getElementById('newDriverNameInput').value = '';
+          document.getElementById('addDriverInlineForm').classList.add('hidden');
+          renderDriversSettingsList();
+          refreshActiveView();
+          showToast(`Driver "${name}" added`);
+        });
+
+        document.getElementById('driversListContainer').addEventListener('click', async (e) => {
+          const btn = e.target.closest('[data-delete-driver]');
+          if (!btn) return;
+          if (state.drivers.length <= 1) {
+            return showToast('At least one driver is required', 'error');
+          }
+          const id = btn.dataset.deleteDriver;
+          const ok = await showConfirm({
+            title: 'Remove Driver?',
+            message: 'The driver will be removed from the active list. Existing trip history remains preserved.',
+            confirmText: 'Remove',
+            danger: true
+          });
+          if (!ok) return;
+          await dbDelete('drivers', id);
+          state.drivers = state.drivers.filter(d => d.id !== id);
+          renderDriversSettingsList();
+          refreshActiveView();
+          showToast('Driver removed');
+        });
+
+        document.getElementById('backupJsonBtn').addEventListener('click', () => {
+          const payload = {
+            app: 'MotoLog',
+            exportedAt: new Date().toISOString(),
+            settings: state.settings,
+            drivers: state.drivers,
+            trips: state.trips,
+            fuel: state.fuel
+          };
+          const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `MotoLog_Backup_${getTodayStr()}.json`;
+          a.click();
+          URL.revokeObjectURL(url);
+          showToast('JSON backup exported');
+        });
+
+        document.getElementById('restoreJsonInput').addEventListener('change', async (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+          try {
+            const text = await file.text();
+            const data = JSON.parse(text);
+            if (!Array.isArray(data.trips) || !Array.isArray(data.fuel) || !Array.isArray(data.drivers)) {
+              throw new Error('Invalid MotoLog backup file');
+            }
+            const ok = await showConfirm({
+              title: 'Restore Backup?',
+              message: `This will replace current records with ${data.trips.length} trips, ${data.fuel.length} fuel logs, and ${data.drivers.length} drivers.`
+            });
+            if (!ok) return;
+            await clearAllStores(false);
+            state.drivers = data.drivers;
+            state.trips = data.trips;
+            state.fuel = data.fuel;
+            if (data.settings) state.settings = { ...state.settings, ...data.settings, seeded: true };
+            for (const d of state.drivers) await dbPut('drivers', d);
+            for (const t of state.trips) await dbPut('trips', t);
+            for (const f of state.fuel) await dbPut('fuel', f);
+            await saveSettings();
+            applyTheme(state.settings.theme);
+            openSettingsModal();
+            refreshActiveView();
+            showToast('Backup restored successfully');
+          } catch (err) {
+            showToast('Invalid JSON backup file', 'error');
+          } finally {
+            e.target.value = '';
+          }
+        });
+
+        document.getElementById('reseedDemoBtn').addEventListener('click', async () => {
+          const ok = await showConfirm({
+            title: 'Load Demo Data?',
+            message: 'This will replace current data with realistic sample motorcycle trips and fuel records.'
+          });
+          if (!ok) return;
+          await seedDemoData();
+          openSettingsModal();
+          refreshActiveView();
+          showToast('Demo data loaded');
+        });
+
+        document.getElementById('clearAllDataBtn').addEventListener('click', async () => {
+          const ok = await showConfirm({
+            title: 'Clear All Data?',
+            message: 'All trips, fuel logs, and drivers will be permanently erased.',
+            confirmText: 'Clear Everything',
+            danger: true
+          });
+          if (!ok) return;
+          await clearAllStores(true);
+          openSettingsModal();
+          refreshActiveView();
+          showToast('All data cleared');
+        });
+
+        document.getElementById('exportCsvBtn').addEventListener('click', exportCsvReport);
+        document.getElementById('exportPdfBtn').addEventListener('click', exportPdfReport);
+      }
+
+      async function init() {
+        await loadAllFromDB();
+        applyTheme(state.settings.theme);
+        bindEvents();
+        renderDashboard();
+      }
+
+      window.addEventListener('DOMContentLoaded', init);
+    })();
+  </script>
+</body>
+</html>
